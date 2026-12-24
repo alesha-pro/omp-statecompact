@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type { StateCompactConfig } from "./types.ts";
 
@@ -59,16 +60,24 @@ function booleanValue(
 	return source[key];
 }
 
+function readConfigSource(path: string): Record<string, unknown> {
+	const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(`${path} must contain a JSON object`);
+	const source = parsed as Record<string, unknown>;
+	const unknown = Object.keys(source).filter(key => !CONFIG_KEYS.has(key));
+	if (unknown.length > 0) throw new Error(`${path} contains unknown option${unknown.length === 1 ? "" : "s"}: ${unknown.join(", ")}`);
+	return source;
+}
+
 export function loadConfig(cwd: string, flagModel?: string): StateCompactConfig {
-	const path = join(cwd, ".omp", "statecompact.json");
+	// Resolve the user home per call ($HOME first, like shell `~`): Bun's os.homedir() is
+	// cached at startup and would miss a HOME that the caller or a test sets at runtime.
+	const userPath = join(process.env.HOME?.trim() || homedir(), ".omp", "statecompact.json");
+	const projectPath = join(cwd, ".omp", "statecompact.json");
+	// Spread order is precedence: project-local overrides user-level per field, both override defaults.
 	let source: Record<string, unknown> = {};
-	if (existsSync(path)) {
-		const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
-		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(`${path} must contain a JSON object`);
-		source = parsed as Record<string, unknown>;
-		const unknown = Object.keys(source).filter(key => !CONFIG_KEYS.has(key));
-		if (unknown.length > 0) throw new Error(`${path} contains unknown option${unknown.length === 1 ? "" : "s"}: ${unknown.join(", ")}`);
-	}
+	if (existsSync(userPath)) source = { ...source, ...readConfigSource(userPath) };
+	if (existsSync(projectPath)) source = { ...source, ...readConfigSource(projectPath) };
 
 	const envModel = process.env.STATECOMPACT_MODEL?.trim();
 	if ("model" in source && typeof source.model !== "string") throw new Error("model must be a string");
