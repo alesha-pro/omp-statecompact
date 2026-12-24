@@ -161,12 +161,18 @@ does not require a separate API key.
 }
 ```
 
+Settings come from two files: the project-local `.omp/statecompact.json` and
+the user-level `~/.omp/statecompact.json`. A key found in the project file
+overrides the same key in the user file, which overrides the built-in default;
+keys set only in the user file apply to every project.
+
 Model selection order:
 
 1. `--statecompact-model`
 2. `STATECOMPACT_MODEL`
 3. `.omp/statecompact.json`
-4. current OMP model
+4. `~/.omp/statecompact.json`
+5. current OMP model
 
 The default 25-second reducer deadline stays below OMP 17.2.11's fixed
 30-second extension-handler limit.
